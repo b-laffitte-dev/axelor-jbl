@@ -25,7 +25,7 @@ class RepairOrderServiceImplTest {
 
     service.compute(order);
 
-    assertEquals(BigDecimal.ZERO, order.getTotalHT());
+    assertEquals(0, BigDecimal.ZERO.compareTo(order.getTotalHT()));
   }
 
   @Test
@@ -35,7 +35,7 @@ class RepairOrderServiceImplTest {
 
     service.compute(order);
 
-    assertEquals(BigDecimal.ZERO, order.getTotalHT());
+    assertEquals(0, BigDecimal.ZERO.compareTo(order.getTotalHT()));
   }
 
   @Test

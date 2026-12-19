@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<object-views xmlns="http://axelor.com/xml/ns/object-views"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://axelor.com/xml/ns/object-views https://axelor.com/xml/ns/object-views/object-views_8.2.xsd">
+
+  <grid name="jbl-stock-move-grid" title="View.JblStockMove.Grid.Title" model="com.axelor.apps.jbl.db.JblStockMove"
+        orderBy="-moveDate">
+    <field name="name"/>
+    <field name="statusSelect" widget="NavSelect"/>
+    <field name="moveTypeSelect" widget="NavSelect"/>
+    <field name="moveDate"/>
+    <field name="fromLocation"/>
+    <field name="toLocation"/>
+    <field name="repairOrder"/>
+  </grid>
+
+  <form name="jbl-stock-move-form" title="View.JblStockMove.Form.Title" model="com.axelor.apps.jbl.db.JblStockMove" width="large"
+        onNew="action-jbl-stock-move-onnew">
+    <panel title="Panel.JblStockMove.Main">
+      <field name="name" colSpan="4" readonly="true"/>
+      <field name="statusSelect" colSpan="4" widget="NavSelect" readonly="true"/>
+      <field name="moveTypeSelect" colSpan="4" widget="NavSelect"/>
+      <field name="company" colSpan="4" readonly="true"/>
+      <field name="moveDate" colSpan="6"/>
+      <field name="repairOrder" colSpan="6" readonly="true"/>
+      <field name="fromLocation" colSpan="6" showIf="moveTypeSelect == 1"/>
+      <field name="toLocation" colSpan="6" showIf="moveTypeSelect == 0"/>
+    </panel>
+    <panel title="Panel.JblStockMove.Lines">
+      <panel-related name="lineListPanel" field="lineList" colSpan="12"
+                     grid-view="jbl-stock-move-line-grid" form-view="jbl-stock-move-line-form"
+                     canNew="true" canEdit="true" canRemove="true"/>
+    </panel>
+    <panel sidebar="true">
+      <button name="btnRealize" title="Button.JblStockMove.Realize" colSpan="12"
+              onClick="save,action-jbl-stock-move-method-realize" showIf="statusSelect == 0"/>
+    </panel>
+  </form>
+
+  <grid name="jbl-stock-move-line-grid" title="View.JblStockMoveLine.Grid.Title" model="com.axelor.apps.jbl.db.JblStockMoveLine">
+    <field name="product"/>
+    <field name="description"/>
+    <field name="quantity"/>
+  </grid>
+
+  <form name="jbl-stock-move-line-form" title="View.JblStockMoveLine.Form.Title" model="com.axelor.apps.jbl.db.JblStockMoveLine">
+    <panel>
+      <field name="product" colSpan="6" domain="self.productTypeSelect = 'storable'" canNew="true" canEdit="true"/>
+      <field name="description" colSpan="12"/>
+      <field name="quantity" colSpan="4"/>
+    </panel>
+  </form>
+
+</object-views>

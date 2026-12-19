@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<object-views xmlns="http://axelor.com/xml/ns/object-views"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://axelor.com/xml/ns/object-views https://axelor.com/xml/ns/object-views/object-views_8.2.xsd">
+
+  <grid name="jbl-quotation-grid" title="View.JblQuotation.Grid.Title" model="com.axelor.apps.jbl.db.JblQuotation"
+        orderBy="-quotationDate">
+    <field name="name"/>
+    <field name="statusSelect" widget="NavSelect"/>
+    <field name="partner"/>
+    <field name="quotationDate"/>
+    <field name="validityDate"/>
+    <field name="repairOrder"/>
+    <field name="totalHT"/>
+    <field name="totalTTC"/>
+  </grid>
+
+  <form name="jbl-quotation-form" title="View.JblQuotation.Form.Title" model="com.axelor.apps.jbl.db.JblQuotation" width="large">
+    <panel title="Panel.JblQuotation.Main">
+      <field name="name" colSpan="4" readonly="true"/>
+      <field name="statusSelect" colSpan="4" widget="NavSelect"/>
+      <field name="partner" colSpan="6" domain="self.isCustomer = true" canNew="true" canEdit="true"/>
+      <field name="company" colSpan="6" readonly="true"/>
+      <field name="quotationDate" colSpan="6"/>
+      <field name="validityDate" colSpan="6"/>
+      <field name="repairOrder" colSpan="6" readonly="true"/>
+    </panel>
+    <panel title="Panel.JblQuotation.Lines">
+      <panel-related name="lineListPanel" field="lineList" colSpan="12"
+                     grid-view="jbl-quotation-line-grid" form-view="jbl-quotation-line-form"
+                     canNew="true" canEdit="true" canRemove="true"/>
+    </panel>
+    <panel title="Panel.JblQuotation.Total">
+      <field name="totalHT" colSpan="3" readonly="true"/>
+      <field name="vatRate" colSpan="3"/>
+      <field name="totalVAT" colSpan="3" readonly="true"/>
+      <field name="totalTTC" colSpan="3" readonly="true"/>
+    </panel>
+  </form>
+
+  <grid name="jbl-quotation-line-grid" title="View.JblQuotationLine.Grid.Title" model="com.axelor.apps.jbl.db.JblQuotationLine">
+    <field name="product"/>
+    <field name="description"/>
+    <field name="quantity"/>
+    <field name="unitPriceHT"/>
+    <field name="totalHT"/>
+  </grid>
+
+  <form name="jbl-quotation-line-form" title="View.JblQuotationLine.Form.Title" model="com.axelor.apps.jbl.db.JblQuotationLine">
+    <panel>
+      <field name="product" colSpan="6" domain="self.productTypeSelect = 'storable'"/>
+      <field name="description" colSpan="12"/>
+      <field name="quantity" colSpan="4"/>
+      <field name="unitPriceHT" colSpan="4"/>
+      <field name="totalHT" colSpan="4" readonly="true"/>
+    </panel>
+  </form>
+
+</object-views>

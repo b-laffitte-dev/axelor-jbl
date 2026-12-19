@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<object-views xmlns="http://axelor.com/xml/ns/object-views"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://axelor.com/xml/ns/object-views https://axelor.com/xml/ns/object-views/object-views_8.2.xsd">
+
+  <grid name="jbl-invoice-grid" title="View.JblInvoice.Grid.Title" model="com.axelor.apps.jbl.db.JblInvoice"
+        orderBy="-invoiceDate">
+    <field name="name"/>
+    <field name="statusSelect" widget="NavSelect"/>
+    <field name="partner"/>
+    <field name="invoiceDate"/>
+    <field name="dueDate"/>
+    <field name="repairOrder"/>
+    <field name="totalHT"/>
+    <field name="totalTTC"/>
+  </grid>
+
+  <form name="jbl-invoice-form" title="View.JblInvoice.Form.Title" model="com.axelor.apps.jbl.db.JblInvoice" width="large">
+    <panel title="Panel.JblInvoice.Main">
+      <field name="name" colSpan="4" readonly="true"/>
+      <field name="statusSelect" colSpan="4" widget="NavSelect"/>
+      <field name="partner" colSpan="6" domain="self.isCustomer = true" canNew="true" canEdit="true"/>
+      <field name="company" colSpan="6" readonly="true"/>
+      <field name="invoiceDate" colSpan="6"/>
+      <field name="dueDate" colSpan="6"/>
+      <field name="repairOrder" colSpan="6" readonly="true"/>
+    </panel>
+    <panel title="Panel.JblInvoice.Lines">
+      <panel-related name="lineListPanel" field="lineList" colSpan="12"
+                     grid-view="jbl-invoice-line-grid" form-view="jbl-invoice-line-form"
+                     canNew="true" canEdit="true" canRemove="true"/>
+    </panel>
+    <panel title="Panel.JblInvoice.Total">
+      <field name="totalHT" colSpan="3" readonly="true"/>
+      <field name="vatRate" colSpan="3"/>
+      <field name="totalVAT" colSpan="3" readonly="true"/>
+      <field name="totalTTC" colSpan="3" readonly="true"/>
+    </panel>
+  </form>
+
+  <grid name="jbl-invoice-line-grid" title="View.JblInvoiceLine.Grid.Title" model="com.axelor.apps.jbl.db.JblInvoiceLine">
+    <field name="product"/>
+    <field name="description"/>
+    <field name="quantity"/>
+    <field name="unitPriceHT"/>
+    <field name="totalHT"/>
+  </grid>
+
+  <form name="jbl-invoice-line-form" title="View.JblInvoiceLine.Form.Title" model="com.axelor.apps.jbl.db.JblInvoiceLine">
+    <panel>
+      <field name="product" colSpan="6" domain="self.productTypeSelect = 'storable'"/>
+      <field name="description" colSpan="12"/>
+      <field name="quantity" colSpan="4"/>
+      <field name="unitPriceHT" colSpan="4"/>
+      <field name="totalHT" colSpan="4" readonly="true"/>
+    </panel>
+  </form>
+
+</object-views>

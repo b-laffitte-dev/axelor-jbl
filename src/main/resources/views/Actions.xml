@@ -11,35 +11,34 @@
     <view type="kanban" name="jbl-repair-order-kanban"/>
   </action-view>
 
-  <!-- Devis = SaleOrder (axelor-sale), filtré sur les statuts "devis" (brouillon / finalisé) -->
-  <action-view name="action-jbl-quotation-all" title="menu.jbl.quotations" model="com.axelor.apps.sale.db.SaleOrder">
-    <view type="grid" name="sale-order-grid"/>
-    <view type="form" name="sale-order-form"/>
-    <domain>self.statusSelect IN (1, 2)</domain>
+  <!-- Devis = JblQuotation (custom) -->
+  <action-view name="action-jbl-quotation-all" title="menu.jbl.quotations" model="com.axelor.apps.jbl.db.JblQuotation">
+    <view type="grid" name="jbl-quotation-grid"/>
+    <view type="form" name="jbl-quotation-form"/>
   </action-view>
 
-  <!-- Factures clients = Invoice (axelor-account), operationTypeSelect 3 = vente client -->
-  <action-view name="action-jbl-invoice-all" title="menu.jbl.invoices" model="com.axelor.apps.account.db.Invoice">
-    <view type="grid" name="invoice-grid"/>
-    <view type="form" name="invoice-form"/>
-    <domain>self.operationTypeSelect = 3</domain>
+  <!-- Factures = JblInvoice (custom) -->
+  <action-view name="action-jbl-invoice-all" title="menu.jbl.invoices" model="com.axelor.apps.jbl.db.JblInvoice">
+    <view type="grid" name="jbl-invoice-grid"/>
+    <view type="form" name="jbl-invoice-form"/>
   </action-view>
 
-  <!-- Matériels clients = JblEquipment (custom, remplace intervention.Equipment) -->
+  <!-- Matériels clients = JblEquipment (custom) -->
   <action-view name="action-jbl-equipment-all" title="menu.jbl.equipments" model="com.axelor.apps.jbl.db.JblEquipment">
     <view type="grid" name="jbl-equipment-grid"/>
     <view type="form" name="jbl-equipment-form"/>
   </action-view>
 
-  <!-- Stock = StockMove / StockLocationLine (axelor-stock) -->
-  <action-view name="action-jbl-stock-move-all" title="menu.jbl.stock.movements" model="com.axelor.apps.stock.db.StockMove">
-    <view type="grid" name="stock-move-grid"/>
-    <view type="form" name="stock-move-form"/>
+  <!-- Mouvements de stock internes = JblStockMove (custom) -->
+  <action-view name="action-jbl-stock-move-all" title="menu.jbl.stock.movements" model="com.axelor.apps.jbl.db.JblStockMove">
+    <view type="grid" name="jbl-stock-move-grid"/>
+    <view type="form" name="jbl-stock-move-form"/>
   </action-view>
 
-  <action-view name="action-jbl-stock-levels" title="menu.jbl.stock.levels" model="com.axelor.apps.stock.db.StockLocationLine">
-    <view type="grid" name="stock-location-line-grid"/>
-    <view type="form" name="stock-location-line-form"/>
+  <!-- Niveaux de stock courants = JblStockLevel (custom) -->
+  <action-view name="action-jbl-stock-levels" title="menu.jbl.stock.levels" model="com.axelor.apps.jbl.db.JblStockLevel">
+    <view type="grid" name="jbl-stock-level-grid"/>
+    <view type="form" name="jbl-stock-level-form"/>
   </action-view>
 
   <!-- Fiches clients / fournisseurs (Partner du module axelor-base, filtré) -->
@@ -84,6 +83,15 @@
   </action-method>
   <action-method name="action-jbl-repair-order-method-cancel">
     <call class="com.axelor.apps.jbl.web.JblRepairOrderController" method="cancel"/>
+  </action-method>
+
+  <!-- ===================== Stock ===================== -->
+
+  <action-method name="action-jbl-stock-move-onnew">
+    <call class="com.axelor.apps.jbl.web.JblStockMoveController" method="onNew"/>
+  </action-method>
+  <action-method name="action-jbl-stock-move-method-realize">
+    <call class="com.axelor.apps.jbl.web.JblStockMoveController" method="realize"/>
   </action-method>
 
 </object-views>

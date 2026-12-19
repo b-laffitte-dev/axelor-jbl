@@ -26,31 +26,23 @@ Cible : **Axelor Open Platform 8.2.6** (plugin Gradle `com.axelor.app` 8.2.6, Ja
 ## V1 : on ne réinvente plus la roue
 
 Le module ne contient plus que le **cœur métier atelier** (`JblRepairOrder` + `JblRepairLine`) ;
-tout le reste vient de l'écosystème Axelor :
+Le module ne dépend que d'**axelor-base** — devis, factures et mouvements de stock sont des entités custom JBL :
 
-| Objet | Module AOS | Entité native |
+| Objet | Source | Entité |
 |---|---|---|
 | Fichier client / fournisseur | axelor-base | `Partner` (`isCustomer` / `isSupplier`) |
 | Pièces détachées | axelor-base | `Product` (`productTypeSelect = 'storable'`) |
+| Société / utilisateur | axelor-base | `Company` / `User` |
 | Matériel client | **JBL (custom)** | `JblEquipment` (code séquentiel `MAT-00001`, marque, modèle, n° série, client) |
-| Devis | **axelor-sale** | `SaleOrder` / `SaleOrderLine` (totaux HT/TVA/TTC, validité, PDF natifs) |
-| Facture + compta + paiements | **axelor-account** | `Invoice` / `InvoiceLine` / `Payment` / `Move` (ventilation, lettrage) |
-| Stock | **axelor-stock** | `StockMove` / `StockMoveLine` / `StockLocation` / `StockLocationLine` / `Inventory` |
-| Numérotation OR / matériel | axelor-base | `MetaSequence` `jbl.repair.order.seq` → `OR-00001`, `jbl.equipment.seq` → `MAT-00001` (data-init) |
-| Fiche d'ordre de réparation | **JBL (custom)** | `JblRepairOrder` + `JblRepairLine`, liés à `JblEquipment`, `SaleOrder`, `Invoice`, `StockMove` |
+| Devis | **JBL (custom)** | `JblQuotation` + `JblQuotationLine` (code `DEV-00001`, totaux HT/TVA/TTC calculés par le service) |
+| Facture | **JBL (custom)** | `JblInvoice` + `JblInvoiceLine` (code `FAC-00001`, totaux HT/TVA/TTC calculés par le service) |
+| Mouvement de stock interne | **JBL (custom)** | `JblStockMove` + `JblStockMoveLine` (code `MVT-00001`, entrée/sortie) |
+| Niveau de stock courant | **JBL (custom)** | `JblStockLevel` (produit + société → quantité en stock) |
+| Numérotation | axelor-base | `MetaSequence` (data-init) : `jbl.repair.order.seq` → `OR-`, `jbl.equipment.seq` → `MAT-`, `jbl.quotation.seq` → `DEV-`, `jbl.invoice.seq` → `FAC-`, `jbl.stock.move.seq` → `MVT-` |
+| Fiche d'ordre de réparation | **JBL (custom)** | `JblRepairOrder` + `JblRepairLine`, liés à `JblEquipment`, `JblQuotation`, `JblInvoice`, `JblStockMove` |
 
-**Modules AOS embarqués (strict nécessaire)** : `axelor-base`, `axelor-sale` (+ `axelor-crm` transitif), `axelor-account`, `axelor-stock`, `axelor-purchase`.
-Retirés du classpath : `axelor-intervention` (remplacé par `JblEquipment` custom — il tirait contract/RH/project/banque), `axelor-supplychain` (le pont OR → StockMove → Invoice est fait par `RepairOrderServiceImpl`).
+**Module AOS embarqué (unique)** : `axelor-base` uniquement. `axelor-sale`, `axelor-account`, `axelor-stock`, `axelor-purchase`, `axelor-intervention`, `axelor-supplychain` sont tous retirés du classpath.
 
-> **Pourquoi `axelor-purchase` est embarqué alors que le code JBL ne l'utilise pas** :
-> `axelor-stock` contient la vue d'extension `views/CallTenderSupplier.xml` dont le
-> `model="com.axelor.apps.purchase.db.CallTenderSupplier"`. Sans le jar purchase, `ViewLoader`
-> lève `IllegalArgumentException: Invalid view, model not found` pendant l'installation de
-> stock, ce qui **abote la boucle d'installation des modules** (`ModuleManager.installModules`
-> → forEach) : `axelor-jbl`, bien que « pending », n'est jamais installé et ses menus/vues
-> n'existent pas en base. Symptôme : boot OK, app active, mais 0 ligne `meta_menu`/`meta_view`
-> pour `axelor-jbl`. `axelor-purchase` ne dépend que de `axelor-base` (aucun tirage supplychain).
->
 > Piège data-init : les `importId` des CSV (`jbl_permissions.csv`, `jbl_meta_sequence.csv`)
 > doivent être uniques **dans toute la table** (contrainte `uk_...` sur `import_id`) —
 > ceux des modules AOS occupent déjà 1..N, utiliser des valeurs hautes (ex: 9101+).
@@ -74,14 +66,25 @@ et `SELECT name, hidden, module FROM meta_menu WHERE name LIKE 'menu-jbl%';`
 
 1. **Créer l'OR** (client + matériel `JblEquipment` + lignes pièce/main d'œuvre/forfait) ; le n° `OR-00001`
    est posé automatiquement par la `MetaSequence` AOP.
-2. Bouton **« Générer un devis »** : crée un `SaleOrder` (lignes copiées de l'OR) — envoi/acceptation/PDF
-   gérés nativement par axelor-sale.
+2. Bouton **« Générer un devis »** : crée un `JblQuotation` (lignes copiées de l'OR, totaux HT/TVA/TTC
+   calculés par `RepairOrderServiceImpl`).
 3. **Démarrer la réparation** : statut « en cours ».
-4. **Terminer** : consomme automatiquement les pièces détachées via un `StockMove` interne
-   (magasin → emplacement virtuel « Atelier ») réalisé avec `StockMoveService.realize` :
-   blocage natif si stock insuffisant, niveaux de stock mis à jour.
-5. Sur l'OR terminé, **« Générer la facture »** : crée une `Invoice` (axelor-account, brouillon,
-   totaux calculés par `InvoiceService.compute`) ; validation/ventilation/paiement natifs.
+4. **Terminer** : consomme automatiquement les pièces détachées via un `JblStockMove` de sortie
+   (magasin atelier → atelier), **réalisé** par `JblStockService.realize()` : les niveaux
+   `JblStockLevel` sont décrémentés, avec blocage si stock insuffisant.
+
+### Gestion de stock (100 % custom, sans axelor-stock)
+
+- **Niveaux de stock** (*Atelier JBL → Stock → Niveaux de stock*) : `JblStockLevel`, un par
+  produit et par société, quantité courante.
+- **Mouvements de stock** (*Stock → Mouvements de stock*) : `JblStockMove` en brouillon, de type
+  **Entrée** (réception fournisseur, +) ou **Sortie** (consommation, −). Bouton **« Réaliser le
+  mouvement »** : applique l'impact sur les `JblStockLevel` et passe le mouvement en « Réalisé ».
+  En sortie, si le stock est insuffisant, une exception bloque la réalisation.
+- La consommation des pièces à la terminaison de l'OR passe par le même mécanisme
+  (`RepairOrderServiceImpl.complete` → `JblStockService.realize`).
+5. Sur l'OR terminé, **« Générer la facture »** : crée une `JblInvoice` (brouillon, totaux HT/TVA/TTC
+   calculés par le service).
 
 Une **vue kanban** (`Pipeline des réparations`) est disponible sur la liste des OR
 (colonnes = statuts, drag & drop pour changer de statut).
@@ -96,16 +99,16 @@ axelor-jbl/
 │   ├── META-INF/persistence.xml
 │   ├── data-init/                                        # input-config.xml + input/jbl_sequence.csv
 │   │                                                     # (Sequence "jbl.repair.order.seq" => OR-2026-00001)
-│   ├── domains/Jbl.xml                                   # 2 entités custom (génération code AOP)
+│   ├── domains/Jbl.xml                                   # 8 entités custom (génération code AOP)
 │   ├── views/                                            # Selects, grilles, formulaires, Menus, Actions
 │   │                                                     # (depuis AOP 8.x, actions et vues vivent dans
 │   │                                                     #  views/*.xml à racine <object-views>)
-│   └── i18n/messages_fr.properties
+│   └── i18n/messages_fr.csv / messages_en.csv / messages.csv
 └── src/main/java/com/axelor/apps/jbl/
     ├── db/repo/JblRepairOrderManagementRepository.java   # numérotation via JpaSequence
     ├── module/JblModule.java                             # bindings Guice
-    ├── service/RepairOrderService(Impl).java            # workflow OR : conso StockMove,
-    │                                                     # création SaleOrder / Invoice
+    ├── service/RepairOrderService(Impl).java            # workflow OR : conso JblStockMove,
+    │                                                     # création JblQuotation / JblInvoice
     └── web/JblRepairOrderController.java                 # contrôleur (ActionRequest/ActionResponse)
 ```
 
@@ -132,6 +135,26 @@ détection instantanée, sinon repli sur un polling de 2 s).
 
 Login par défaut AOP en mode dev : `admin` / `admin`.
 
+### Tests
+
+- **Tests unitaires** (JUnit 5, méthode pure sans conteneur) :
+  `./gradlew test` — couvre `RepairOrderServiceImpl.compute` et
+  `JblStockServiceImpl.computeNewQuantity` (entrée/sortie, stock insuffisant).
+- **Tests E2E** (API REST, basic auth) : `scripts/e2e-test.sh` — démarre le scénario
+  complet contre une app qui tourne : client → produit → entrée de stock (réaliser) →
+  matériel → OR → compute → devis → start → complete (conso stock) → facture, avec
+  vérification des séquences (`OR-`, `MAT-`, `DEV-`, `FAC-`), des totaux HT/TTC et des
+  niveaux de stock. Lancer :
+
+  ```sh
+  ./dev.sh                                    # app sur http://localhost:8080/axelor-jbl
+  BASE_URL=http://localhost:8080/axelor-jbl ./scripts/e2e-test.sh
+  ```
+
+  L'app servie par `./gradlew run` a le context path `/axelor-jbl`. Le basic auth REST est
+  activé en dev via `auth.local.basic-auth = direct` dans `axelor-config.properties`
+  (à retirer en prod).
+
 ### Nettoyage de la base de dev (données/menus hors Atelier JBL)
 
 Par défaut AOP importe des données de démo (utilisateur `demo`) et affiche les menus
@@ -154,21 +177,20 @@ Menus top-level visibles après nettoyage : **Administration** (axelor-base/core
 
 ## Pistes pour la suite
 
-- Configurer les `App*` des modules embarqués (AppBase, AppSale, AppAccount, AppStock) via
-  *Administration -> Apps* (l'app **Atelier JBL** y apparaît aussi, code `jbl`) : multi-société,
-  devises, journaux/comptes comptables pour la ventilation des factures.
-- Impressions PDF de l'OR via le moteur BIRT AOP + modèle `.rptdesign` (devis/facture ont déjà
-  leurs PDF natifs).
+- Configurer l'app **AppBase** via *Administration → Apps* (l'app **Atelier JBL** y apparaît aussi,
+  code `jbl`) : multi-société, devises, unités.
+- Impressions PDF de l'OR / devis / facture via le moteur BIRT AOP + modèles `.rptdesign`.
 - Pièces jointes (photos avant/après) sur `JblEquipment` via `MetaFile` (champ `notes` + attachements).
-- Alertes de stock sous seuil : tableau de bord axelor-stock ou `Batch` planifié.
-- Commandes fournisseurs de pièces : réintégrer `axelor-purchase` si besoin (`aos 'axelor-purchase'`).
+- Gestion avancée du stock (seuils, inventaire) : réintégrer `axelor-stock` si besoin.
+- Compta (ventilation, lettrage, paiements) : réintégrer `axelor-account` si besoin.
+- Commandes fournisseurs de pièces : réintégrer `axelor-purchase` si besoin.
 - SAV sur site : `axelor-helpdesk` (`Ticket` avec SLA) en addon.
 
 ## Note
 
 - `context.app = com.axelor.studio.app.service.ScriptAppService` dans `axelor-config.properties`
-  est **obligatoire** dès qu'un module AOS (sale, account, stock...) est embarqué : les menus de ces
-  modules évaluent `__config__.app.isApp('sale')` etc. Sans cette propriété, `__config__.app` est
+  est **obligatoire** dès qu'axelor-base est embarqué : les menus d'axelor-base évaluent
+  `__config__.app.isApp('base')` etc. Sans cette propriété, `__config__.app` est
   null et chaque chargement de menu logue des NPE (`Unable to evaluate menu ...`).
 
 - Versions épinglées : plugin `com.axelor.app` **8.2.6** (settings.gradle) et `axelor-base` **9.2.1**

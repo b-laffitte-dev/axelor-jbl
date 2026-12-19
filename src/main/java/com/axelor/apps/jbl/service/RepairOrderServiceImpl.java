@@ -1,33 +1,26 @@
 package com.axelor.apps.jbl.service;
 
-import com.axelor.apps.account.db.Invoice;
-import com.axelor.apps.account.db.InvoiceLine;
-import com.axelor.apps.account.db.repo.InvoiceLineRepository;
-import com.axelor.apps.account.db.repo.InvoiceRepository;
-import com.axelor.apps.account.service.invoice.InvoiceService;
-import com.axelor.apps.base.AxelorException;
 import com.axelor.apps.base.AxelorMessageException;
 import com.axelor.apps.base.db.Company;
 import com.axelor.apps.base.db.Partner;
 import com.axelor.apps.base.db.Product;
-import com.axelor.apps.base.db.repo.TraceBackRepository;
+import com.axelor.apps.jbl.db.JblInvoice;
+import com.axelor.apps.jbl.db.JblInvoiceLine;
+import com.axelor.apps.jbl.db.JblQuotation;
+import com.axelor.apps.jbl.db.JblQuotationLine;
 import com.axelor.apps.jbl.db.JblRepairLine;
 import com.axelor.apps.jbl.db.JblRepairOrder;
+import com.axelor.apps.jbl.db.JblStockMove;
+import com.axelor.apps.jbl.db.JblStockMoveLine;
+import com.axelor.apps.jbl.db.repo.JblInvoiceRepository;
+import com.axelor.apps.jbl.db.repo.JblQuotationRepository;
 import com.axelor.apps.jbl.db.repo.JblRepairOrderRepository;
-import com.axelor.apps.sale.db.SaleOrder;
-import com.axelor.apps.sale.db.SaleOrderLine;
-import com.axelor.apps.sale.db.repo.SaleOrderRepository;
-import com.axelor.apps.sale.service.saleorder.SaleOrderComputeService;
-import com.axelor.apps.stock.db.StockLocation;
-import com.axelor.apps.stock.db.StockMove;
-import com.axelor.apps.stock.db.StockMoveLine;
-import com.axelor.apps.stock.db.repo.StockLocationRepository;
-import com.axelor.apps.stock.db.repo.StockMoveRepository;
-import com.axelor.apps.stock.service.StockMoveService;
+import com.axelor.apps.jbl.db.repo.JblStockMoveRepository;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.google.inject.persist.Transactional;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,22 +28,18 @@ import java.util.List;
 @Singleton
 public class RepairOrderServiceImpl implements RepairOrderService {
 
-  // StockMove.typeSelect : 1 = mouvement interne ; StockLocation.typeSelect : 1 = interne, 3 = virtuel
-  private static final int STOCK_MOVE_TYPE_INTERNAL = 1;
-  private static final int STOCK_MOVE_STATUS_DRAFT = 1;
-  private static final int LOCATION_TYPE_INTERNAL = 1;
-  private static final int LOCATION_TYPE_VIRTUAL = 3;
-  // SaleOrder.statusSelect : 1 = devis brouillon
-  private static final int SALE_ORDER_STATUS_DRAFT_QUOTATION = 1;
+  // JblQuotation.statusSelect : 0 = brouillon
+  private static final int QUOTATION_STATUS_DRAFT = 0;
+  // JblInvoice.statusSelect : 0 = brouillon
+  private static final int INVOICE_STATUS_DRAFT = 0;
 
   @Inject private JblRepairOrderRepository repairOrderRepository;
-  @Inject private StockMoveRepository stockMoveRepository;
-  @Inject private StockMoveService stockMoveService;
-  @Inject private StockLocationRepository stockLocationRepository;
-  @Inject private InvoiceRepository invoiceRepository;
-  @Inject private InvoiceService invoiceService;
-  @Inject private SaleOrderRepository saleOrderRepository;
-  @Inject private SaleOrderComputeService saleOrderComputeService;
+  @Inject private JblQuotationRepository quotationRepository;
+  @Inject private JblInvoiceRepository invoiceRepository;
+  @Inject private JblStockMoveRepository stockMoveRepository;
+  @Inject private JblStockService stockService;
+
+  private static final int MONEY_SCALE = 2;
 
   @Override
   public void compute(JblRepairOrder repairOrder) {
@@ -59,12 +48,12 @@ public class RepairOrderServiceImpl implements RepairOrderService {
       for (JblRepairLine line : repairOrder.getRepairLineList()) {
         BigDecimal qty = line.getQuantity() != null ? line.getQuantity() : BigDecimal.ONE;
         BigDecimal pu = line.getUnitPriceHT() != null ? line.getUnitPriceHT() : BigDecimal.ZERO;
-        BigDecimal lineTotal = qty.multiply(pu);
+        BigDecimal lineTotal = qty.multiply(pu).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
         line.setTotalHT(lineTotal);
         totalHT = totalHT.add(lineTotal);
       }
     }
-    repairOrder.setTotalHT(totalHT);
+    repairOrder.setTotalHT(totalHT.setScale(MONEY_SCALE, RoundingMode.HALF_UP));
   }
 
   @Override
@@ -77,7 +66,7 @@ public class RepairOrderServiceImpl implements RepairOrderService {
   @Override
   @Transactional(rollbackOn = Exception.class)
   public void complete(JblRepairOrder repairOrder) throws AxelorMessageException {
-    StockMove move = consumeParts(repairOrder);
+    JblStockMove move = consumeParts(repairOrder);
     if (move != null) {
       repairOrder.setStockMove(move);
     }
@@ -86,11 +75,11 @@ public class RepairOrderServiceImpl implements RepairOrderService {
   }
 
   /**
-   * Consomme les pièces détachées de l'OR via un mouvement de stock interne
-   * (magasin -> emplacement virtuel "atelier") réalisé avec axelor-stock :
-   * le contrôle de disponibilité et la mise à jour des niveaux de stock sont natifs.
+   * Consomme les pièces détachées de l'OR via un mouvement de stock interne custom
+   * (magasin atelier -> atelier), réalisé par JblStockService : le niveau de stock de
+   * chaque produit est décrémenté, avec blocage si stock insuffisant.
    */
-  private StockMove consumeParts(JblRepairOrder repairOrder) throws AxelorMessageException {
+  private JblStockMove consumeParts(JblRepairOrder repairOrder) throws AxelorMessageException {
     List<JblRepairLine> parts = new ArrayList<>();
     if (repairOrder.getRepairLineList() != null) {
       for (JblRepairLine line : repairOrder.getRepairLineList()) {
@@ -106,120 +95,68 @@ public class RepairOrderServiceImpl implements RepairOrderService {
     }
 
     Company company = repairOrder.getCompany();
-    StockLocation from = getOrCreateLocation(company, "Magasin atelier", LOCATION_TYPE_INTERNAL);
-    StockLocation to = getOrCreateLocation(company, "Atelier (pièces consommées)", LOCATION_TYPE_VIRTUAL);
 
-    StockMove move = new StockMove();
+    JblStockMove move = new JblStockMove();
     move.setCompany(company);
-    move.setTypeSelect(STOCK_MOVE_TYPE_INTERNAL);
-    move.setStatusSelect(STOCK_MOVE_STATUS_DRAFT);
-    move.setFromStockLocation(from);
-    move.setToStockLocation(to);
-    move.setEstimatedDate(LocalDate.now());
-    move.setRealDate(LocalDate.now());
-    move.setName("Conso OR " + repairOrder.getName());
+    move.setRepairOrder(repairOrder);
+    move.setMoveDate(LocalDate.now());
+    move.setMoveTypeSelect(JblStockService.MOVE_TYPE_OUT);
+    move.setFromLocation("Magasin atelier");
+    move.setToLocation("Atelier (pièces consommées)");
+    move.setStatusSelect(JblStockService.MOVE_STATUS_DRAFT);
 
-    List<StockMoveLine> moveLines = new ArrayList<>();
+    List<JblStockMoveLine> moveLines = new ArrayList<>();
     for (JblRepairLine line : parts) {
       Product product = line.getProduct();
       BigDecimal qty = line.getQuantity() != null ? line.getQuantity() : BigDecimal.ONE;
-      StockMoveLine ml = new StockMoveLine();
+      JblStockMoveLine ml = new JblStockMoveLine();
       ml.setStockMove(move);
       ml.setProduct(product);
-      ml.setProductName(product.getName());
       ml.setDescription(line.getDescription());
-      ml.setQty(qty);
-      ml.setRealQty(qty);
-      ml.setUnit(product.getUnit());
-      ml.setFromStockLocation(from);
-      ml.setToStockLocation(to);
+      ml.setQuantity(qty);
       moveLines.add(ml);
     }
-    move.setStockMoveLineList(moveLines);
+    move.setLineList(moveLines);
     move = stockMoveRepository.save(move);
-
-    try {
-      stockMoveService.realize(move);
-    } catch (AxelorException e) {
-      throw new AxelorMessageException(
-          TraceBackRepository.CATEGORY_INCONSISTENCY,
-          "Impossible de consommer les pièces (stock insuffisant ?) : " + e.getMessage());
-    }
-    return stockMoveRepository.save(move);
-  }
-
-  private StockLocation getOrCreateLocation(Company company, String name, int typeSelect) {
-    StockLocation location =
-        company != null
-            ? stockLocationRepository
-                .all()
-                .filter("self.name = ?1 AND self.company = ?2", name, company)
-                .fetchOne()
-            : stockLocationRepository
-                .all()
-                .filter("self.name = ?1 AND self.company IS NULL", name)
-                .fetchOne();
-    if (location == null) {
-      location = new StockLocation();
-      location.setName(name);
-      location.setTypeSelect(typeSelect);
-      location.setCompany(company);
-      location = stockLocationRepository.save(location);
-    }
-    return location;
+    stockService.realize(move); // décrémente les niveaux de stock, blocage si insuffisant
+    return move;
   }
 
   @Override
   @Transactional(rollbackOn = Exception.class)
-  public Invoice createInvoice(JblRepairOrder repairOrder) throws AxelorMessageException {
+  public JblInvoice createInvoice(JblRepairOrder repairOrder) throws AxelorMessageException {
     Partner partner = repairOrder.getPartner();
     Company company = repairOrder.getCompany();
 
-    Invoice invoice = new Invoice();
+    JblInvoice invoice = new JblInvoice();
     invoice.setPartner(partner);
     invoice.setCompany(company);
+    invoice.setRepairOrder(repairOrder);
     invoice.setInvoiceDate(LocalDate.now());
     invoice.setDueDate(LocalDate.now().plusDays(30));
-    invoice.setOperationTypeSelect(InvoiceRepository.OPERATION_TYPE_CLIENT_SALE);
-    invoice.setOperationSubTypeSelect(1); // facture standard
-    invoice.setStatusSelect(InvoiceRepository.STATUS_DRAFT);
-    if (company != null && company.getCurrency() != null) {
-      invoice.setCurrency(company.getCurrency());
-    }
-    if (partner != null) {
-      invoice.setPaymentMode(partner.getOutPaymentMode());
-      invoice.setPaymentCondition(partner.getOutPaymentCondition());
-      invoice.setAddress(partner.getMainAddress());
-    }
+    invoice.setStatusSelect(INVOICE_STATUS_DRAFT);
 
-    List<InvoiceLine> lines = new ArrayList<>();
+    BigDecimal totalHT = BigDecimal.ZERO;
+    List<JblInvoiceLine> lines = new ArrayList<>();
     if (repairOrder.getRepairLineList() != null) {
       for (JblRepairLine line : repairOrder.getRepairLineList()) {
         Product product = line.getProduct();
-        InvoiceLine il = new InvoiceLine();
+        BigDecimal qty = line.getQuantity() != null ? line.getQuantity() : BigDecimal.ONE;
+        BigDecimal pu = line.getUnitPriceHT() != null ? line.getUnitPriceHT() : BigDecimal.ZERO;
+        JblInvoiceLine il = new JblInvoiceLine();
         il.setInvoice(invoice);
-        il.setTypeSelect(InvoiceLineRepository.TYPE_NORMAL);
         il.setProduct(product);
-        il.setProductName(product != null ? product.getName() : line.getDescription());
         il.setDescription(line.getDescription());
-        il.setQty(line.getQuantity() != null ? line.getQuantity() : BigDecimal.ONE);
-        il.setPrice(line.getUnitPriceHT() != null ? line.getUnitPriceHT() : BigDecimal.ZERO);
-        if (product != null) {
-          il.setUnit(product.getUnit());
-        }
+        il.setQuantity(qty);
+        il.setUnitPriceHT(pu);
+        il.setTotalHT(qty.multiply(pu).setScale(MONEY_SCALE, RoundingMode.HALF_UP));
+        totalHT = totalHT.add(il.getTotalHT());
         lines.add(il);
       }
     }
-    invoice.setInvoiceLineList(lines);
-    invoice = invoiceRepository.save(invoice);
-
-    try {
-      invoiceService.compute(invoice); // totaux HT/TVA/TTC + lignes de taxe natifs axelor-account
-    } catch (AxelorException e) {
-      throw new AxelorMessageException(
-          TraceBackRepository.CATEGORY_INCONSISTENCY,
-          "Erreur de calcul de la facture : " + e.getMessage());
-    }
+    invoice.setLineList(lines);
+    invoice.setTotalHT(totalHT.setScale(MONEY_SCALE, RoundingMode.HALF_UP));
+    computeTotals(invoice);
     invoice = invoiceRepository.save(invoice);
 
     repairOrder.setInvoice(invoice);
@@ -229,54 +166,69 @@ public class RepairOrderServiceImpl implements RepairOrderService {
 
   @Override
   @Transactional(rollbackOn = Exception.class)
-  public SaleOrder createQuotation(JblRepairOrder repairOrder) throws AxelorMessageException {
+  public JblQuotation createQuotation(JblRepairOrder repairOrder) throws AxelorMessageException {
     Partner partner = repairOrder.getPartner();
     Company company = repairOrder.getCompany();
 
-    SaleOrder saleOrder = new SaleOrder();
-    saleOrder.setClientPartner(partner);
-    saleOrder.setCompany(company);
-    if (company != null && company.getCurrency() != null) {
-      saleOrder.setCurrency(company.getCurrency());
-    }
-    saleOrder.setCreationDate(LocalDate.now());
-    saleOrder.setOrderDate(LocalDate.now());
-    saleOrder.setStatusSelect(SALE_ORDER_STATUS_DRAFT_QUOTATION);
-    saleOrder.setEndOfValidityDate(LocalDate.now().plusDays(30));
-    saleOrder.setTitle("Devis réparation " + repairOrder.getName());
+    JblQuotation quotation = new JblQuotation();
+    quotation.setPartner(partner);
+    quotation.setCompany(company);
+    quotation.setRepairOrder(repairOrder);
+    quotation.setQuotationDate(LocalDate.now());
+    quotation.setValidityDate(LocalDate.now().plusDays(30));
+    quotation.setStatusSelect(QUOTATION_STATUS_DRAFT);
 
-    List<SaleOrderLine> lines = new ArrayList<>();
+    BigDecimal totalHT = BigDecimal.ZERO;
+    List<JblQuotationLine> lines = new ArrayList<>();
     if (repairOrder.getRepairLineList() != null) {
       for (JblRepairLine line : repairOrder.getRepairLineList()) {
         Product product = line.getProduct();
-        SaleOrderLine sl = new SaleOrderLine();
-        sl.setSaleOrder(saleOrder);
-        sl.setProduct(product);
-        sl.setProductName(product != null ? product.getName() : line.getDescription());
-        sl.setDescription(line.getDescription());
-        sl.setQty(line.getQuantity() != null ? line.getQuantity() : BigDecimal.ONE);
-        sl.setPrice(line.getUnitPriceHT() != null ? line.getUnitPriceHT() : BigDecimal.ZERO);
-        if (product != null) {
-          sl.setUnit(product.getUnit());
-        }
-        lines.add(sl);
+        BigDecimal qty = line.getQuantity() != null ? line.getQuantity() : BigDecimal.ONE;
+        BigDecimal pu = line.getUnitPriceHT() != null ? line.getUnitPriceHT() : BigDecimal.ZERO;
+        JblQuotationLine ql = new JblQuotationLine();
+        ql.setQuotation(quotation);
+        ql.setProduct(product);
+        ql.setDescription(line.getDescription());
+        ql.setQuantity(qty);
+        ql.setUnitPriceHT(pu);
+        ql.setTotalHT(qty.multiply(pu).setScale(MONEY_SCALE, RoundingMode.HALF_UP));
+        totalHT = totalHT.add(ql.getTotalHT());
+        lines.add(ql);
       }
     }
-    saleOrder.setSaleOrderLineList(lines);
-    saleOrder = saleOrderRepository.save(saleOrder);
+    quotation.setLineList(lines);
+    quotation.setTotalHT(totalHT.setScale(MONEY_SCALE, RoundingMode.HALF_UP));
+    computeTotals(quotation);
+    quotation = quotationRepository.save(quotation);
 
-    try {
-      saleOrderComputeService.computeSaleOrder(saleOrder); // totaux natifs axelor-sale
-    } catch (AxelorException e) {
-      throw new AxelorMessageException(
-          TraceBackRepository.CATEGORY_INCONSISTENCY,
-          "Erreur de calcul du devis : " + e.getMessage());
-    }
-    saleOrder = saleOrderRepository.save(saleOrder);
-
-    repairOrder.setQuotation(saleOrder);
+    repairOrder.setQuotation(quotation);
     repairOrderRepository.save(repairOrder);
-    return saleOrder;
+    return quotation;
+  }
+
+  /** Calcule TVA et TTC d'un devis à partir de son totalHT et de son taux de TVA. */
+  private void computeTotals(JblQuotation quotation) {
+    computeVatAndTtc(
+        quotation.getTotalHT(), quotation.getVatRate(),
+        quotation::setTotalVAT, quotation::setTotalTTC);
+  }
+
+  /** Calcule TVA et TTC d'une facture à partir de son totalHT et de son taux de TVA. */
+  private void computeTotals(JblInvoice invoice) {
+    computeVatAndTtc(
+        invoice.getTotalHT(), invoice.getVatRate(),
+        invoice::setTotalVAT, invoice::setTotalTTC);
+  }
+
+  private void computeVatAndTtc(
+      BigDecimal totalHT, BigDecimal vatRate,
+      java.util.function.Consumer<BigDecimal> setVat,
+      java.util.function.Consumer<BigDecimal> setTtc) {
+    BigDecimal ht = totalHT != null ? totalHT : BigDecimal.ZERO;
+    BigDecimal rate = vatRate != null ? vatRate : BigDecimal.ZERO;
+    BigDecimal vat = ht.multiply(rate).divide(new BigDecimal("100"), MONEY_SCALE, RoundingMode.HALF_UP);
+    setVat.accept(vat);
+    setTtc.accept(ht.add(vat).setScale(MONEY_SCALE, RoundingMode.HALF_UP));
   }
 
   @Override

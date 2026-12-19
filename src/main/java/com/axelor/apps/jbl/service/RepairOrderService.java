@@ -1,9 +1,9 @@
 package com.axelor.apps.jbl.service;
 
-import com.axelor.apps.account.db.Invoice;
 import com.axelor.apps.base.AxelorMessageException;
+import com.axelor.apps.jbl.db.JblInvoice;
+import com.axelor.apps.jbl.db.JblQuotation;
 import com.axelor.apps.jbl.db.JblRepairOrder;
-import com.axelor.apps.sale.db.SaleOrder;
 
 public interface RepairOrderService {
 
@@ -25,14 +25,14 @@ public interface RepairOrderService {
   /** Passe l'OR en "Réparation en cours". */
   void startRepair(JblRepairOrder repairOrder);
 
-  /** Termine l'OR : consomme les pièces détachées via un StockMove (axelor-stock), puis "Terminée". */
+  /** Termine l'OR : consomme les pièces détachées via un JblStockMove, puis "Terminée". */
   void complete(JblRepairOrder repairOrder) throws AxelorMessageException;
 
-  /** Génère la facture (account.Invoice) à partir des lignes de l'OR (OR "Terminée"). */
-  Invoice createInvoice(JblRepairOrder repairOrder) throws AxelorMessageException;
+  /** Génère la facture (JblInvoice) à partir des lignes de l'OR (OR "Terminée"). */
+  JblInvoice createInvoice(JblRepairOrder repairOrder) throws AxelorMessageException;
 
-  /** Génère le devis (sale.SaleOrder) à partir des lignes de l'OR. */
-  SaleOrder createQuotation(JblRepairOrder repairOrder) throws AxelorMessageException;
+  /** Génère le devis (JblQuotation) à partir des lignes de l'OR. */
+  JblQuotation createQuotation(JblRepairOrder repairOrder) throws AxelorMessageException;
 
   /** Marque l'OR comme facturé. */
   void markInvoiced(JblRepairOrder repairOrder);

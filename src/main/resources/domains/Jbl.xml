@@ -7,13 +7,13 @@
   <module name="Jbl" package="com.axelor.apps.jbl.db"/>
 
   <!-- ================================================================== -->
-  <!-- Module ne contenant que le cœur métier atelier (strict nécessaire): -->
-  <!-- Devis = sale.SaleOrder, Facture = account.Invoice,                 -->
-  <!-- Stock = stock.StockMove/StockLocation, Matériel = JblEquipment (custom), -->
-  <!-- numérotation = MetaSequence (voir data-init)                        -->
+  <!-- Module 100 % autonome : ne dépend que d'axelor-base.               -->
+  <!-- Devis, factures et mouvements de stock sont des entités custom     -->
+  <!-- JBL (pas de axelor-sale / axelor-account / axelor-stock).         -->
+  <!-- Références axelor-base utilisées : Partner, Product, Company, User. -->
   <!-- ================================================================== -->
 
-  <!-- Matériel client (remplace intervention.Equipment pour alléger le classpath) -->
+  <!-- Matériel client -->
   <entity name="JblEquipment" cacheable="true">
     <![CDATA[Matériel de jardinage appartenant à un client, réparé à l'atelier]]>
     <string name="code" title="Title.JblEquipment.Code" unique="true" readonly="true" copy="false"
@@ -45,9 +45,9 @@
     <string name="internalNotes" title="Title.JblRepairOrder.InternalNotes" large="true"/>
     <one-to-many name="repairLineList" ref="com.axelor.apps.jbl.db.JblRepairLine" mappedBy="repairOrder" title="Title.JblRepairOrder.RepairLineList"/>
     <decimal name="totalHT" title="Title.JblRepairOrder.TotalHT" precision="19" scale="2" readonly="true"/>
-    <many-to-one name="quotation" ref="com.axelor.apps.sale.db.SaleOrder" title="Title.JblRepairOrder.Quotation"/>
-    <many-to-one name="invoice" ref="com.axelor.apps.account.db.Invoice" title="Title.JblRepairOrder.Invoice"/>
-    <many-to-one name="stockMove" ref="com.axelor.apps.stock.db.StockMove" title="Title.JblRepairOrder.StockMove"/>
+    <many-to-one name="quotation" ref="com.axelor.apps.jbl.db.JblQuotation" title="Title.JblRepairOrder.Quotation"/>
+    <many-to-one name="invoice" ref="com.axelor.apps.jbl.db.JblInvoice" title="Title.JblRepairOrder.Invoice"/>
+    <many-to-one name="stockMove" ref="com.axelor.apps.jbl.db.JblStockMove" title="Title.JblRepairOrder.StockMove"/>
   </entity>
 
   <!-- Ligne d'OR : pièce détachée, main d'oeuvre ou forfait -->
@@ -60,6 +60,96 @@
     <decimal name="quantity" title="Title.JblRepairLine.Quantity" precision="19" scale="3" default="1"/>
     <decimal name="unitPriceHT" title="Title.JblRepairLine.UnitPriceHT" precision="19" scale="2"/>
     <decimal name="totalHT" title="Title.JblRepairLine.TotalHT" precision="19" scale="2" readonly="true"/>
+  </entity>
+
+  <!-- Devis (remplace sale.SaleOrder) -->
+  <entity name="JblQuotation" cacheable="true">
+    <![CDATA[Devis généré depuis un ordre de réparation]]>
+    <string name="name" title="Title.JblQuotation.Name" unique="true" readonly="true" copy="false"
+            sequence="jbl.quotation.seq"/>
+    <integer name="statusSelect" title="Title.JblQuotation.StatusSelect" selection="jbl.quotation.status.select" default="0"/>
+    <many-to-one name="partner" ref="com.axelor.apps.base.db.Partner" title="Title.JblQuotation.Partner" required="true"/>
+    <many-to-one name="company" ref="com.axelor.apps.base.db.Company" title="Title.JblQuotation.Company"/>
+    <date name="quotationDate" title="Title.JblQuotation.QuotationDate" required="true"/>
+    <date name="validityDate" title="Title.JblQuotation.ValidityDate"/>
+    <many-to-one name="repairOrder" ref="com.axelor.apps.jbl.db.JblRepairOrder" title="Title.JblQuotation.RepairOrder"/>
+    <one-to-many name="lineList" ref="com.axelor.apps.jbl.db.JblQuotationLine" mappedBy="quotation" title="Title.JblQuotation.LineList"/>
+    <decimal name="totalHT" title="Title.JblQuotation.TotalHT" precision="19" scale="2" readonly="true"/>
+    <decimal name="vatRate" title="Title.JblQuotation.VatRate" precision="5" scale="2" default="20"/>
+    <decimal name="totalVAT" title="Title.JblQuotation.TotalVAT" precision="19" scale="2" readonly="true"/>
+    <decimal name="totalTTC" title="Title.JblQuotation.TotalTTC" precision="19" scale="2" readonly="true"/>
+  </entity>
+
+  <!-- Ligne de devis -->
+  <entity name="JblQuotationLine" cacheable="true">
+    <![CDATA[Ligne de devis : pièce, main d'œuvre ou forfait]]>
+    <many-to-one name="quotation" ref="com.axelor.apps.jbl.db.JblQuotation" title="Title.JblQuotationLine.Quotation"/>
+    <many-to-one name="product" ref="com.axelor.apps.base.db.Product" title="Title.JblQuotationLine.Product"/>
+    <string name="description" title="Title.JblQuotationLine.Description" required="true"/>
+    <decimal name="quantity" title="Title.JblQuotationLine.Quantity" precision="19" scale="3" default="1"/>
+    <decimal name="unitPriceHT" title="Title.JblQuotationLine.UnitPriceHT" precision="19" scale="2"/>
+    <decimal name="totalHT" title="Title.JblQuotationLine.TotalHT" precision="19" scale="2" readonly="true"/>
+  </entity>
+
+  <!-- Facture (remplace account.Invoice) -->
+  <entity name="JblInvoice" cacheable="true">
+    <![CDATA[Facture générée depuis un ordre de réparation terminé]]>
+    <string name="name" title="Title.JblInvoice.Name" unique="true" readonly="true" copy="false"
+            sequence="jbl.invoice.seq"/>
+    <integer name="statusSelect" title="Title.JblInvoice.StatusSelect" selection="jbl.invoice.status.select" default="0"/>
+    <many-to-one name="partner" ref="com.axelor.apps.base.db.Partner" title="Title.JblInvoice.Partner" required="true"/>
+    <many-to-one name="company" ref="com.axelor.apps.base.db.Company" title="Title.JblInvoice.Company"/>
+    <date name="invoiceDate" title="Title.JblInvoice.InvoiceDate" required="true"/>
+    <date name="dueDate" title="Title.JblInvoice.DueDate"/>
+    <many-to-one name="repairOrder" ref="com.axelor.apps.jbl.db.JblRepairOrder" title="Title.JblInvoice.RepairOrder"/>
+    <one-to-many name="lineList" ref="com.axelor.apps.jbl.db.JblInvoiceLine" mappedBy="invoice" title="Title.JblInvoice.LineList"/>
+    <decimal name="totalHT" title="Title.JblInvoice.TotalHT" precision="19" scale="2" readonly="true"/>
+    <decimal name="vatRate" title="Title.JblInvoice.VatRate" precision="5" scale="2" default="20"/>
+    <decimal name="totalVAT" title="Title.JblInvoice.TotalVAT" precision="19" scale="2" readonly="true"/>
+    <decimal name="totalTTC" title="Title.JblInvoice.TotalTTC" precision="19" scale="2" readonly="true"/>
+  </entity>
+
+  <!-- Ligne de facture -->
+  <entity name="JblInvoiceLine" cacheable="true">
+    <![CDATA[Ligne de facture : pièce, main d'œuvre ou forfait]]>
+    <many-to-one name="invoice" ref="com.axelor.apps.jbl.db.JblInvoice" title="Title.JblInvoiceLine.Invoice"/>
+    <many-to-one name="product" ref="com.axelor.apps.base.db.Product" title="Title.JblInvoiceLine.Product"/>
+    <string name="description" title="Title.JblInvoiceLine.Description" required="true"/>
+    <decimal name="quantity" title="Title.JblInvoiceLine.Quantity" precision="19" scale="3" default="1"/>
+    <decimal name="unitPriceHT" title="Title.JblInvoiceLine.UnitPriceHT" precision="19" scale="2"/>
+    <decimal name="totalHT" title="Title.JblInvoiceLine.TotalHT" precision="19" scale="2" readonly="true"/>
+  </entity>
+
+  <!-- Niveau de stock courant d'un produit, par société -->
+  <entity name="JblStockLevel" cacheable="true">
+    <![CDATA[Niveau de stock courant d'une pièce détachée, par société]]>
+    <many-to-one name="product" ref="com.axelor.apps.base.db.Product" title="Title.JblStockLevel.Product" required="true"/>
+    <many-to-one name="company" ref="com.axelor.apps.base.db.Company" title="Title.JblStockLevel.Company"/>
+    <decimal name="quantity" title="Title.JblStockLevel.Quantity" precision="19" scale="3" default="0"/>
+  </entity>
+
+  <!-- Mouvement de stock interne (remplace stock.StockMove, version simplifiée atelier) -->
+  <entity name="JblStockMove" cacheable="true">
+    <![CDATA[Mouvement de stock : entrée (réception) ou sortie (consommation) de pièces détachées]]>
+    <string name="name" title="Title.JblStockMove.Name" unique="true" readonly="true" copy="false"
+            sequence="jbl.stock.move.seq"/>
+    <integer name="statusSelect" title="Title.JblStockMove.StatusSelect" selection="jbl.stock.move.status.select" default="0"/>
+    <integer name="moveTypeSelect" title="Title.JblStockMove.MoveTypeSelect" selection="jbl.stock.move.type.select" required="true" default="1"/>
+    <many-to-one name="company" ref="com.axelor.apps.base.db.Company" title="Title.JblStockMove.Company"/>
+    <many-to-one name="repairOrder" ref="com.axelor.apps.jbl.db.JblRepairOrder" title="Title.JblStockMove.RepairOrder"/>
+    <date name="moveDate" title="Title.JblStockMove.MoveDate" required="true"/>
+    <string name="fromLocation" title="Title.JblStockMove.FromLocation"/>
+    <string name="toLocation" title="Title.JblStockMove.ToLocation"/>
+    <one-to-many name="lineList" ref="com.axelor.apps.jbl.db.JblStockMoveLine" mappedBy="stockMove" title="Title.JblStockMove.LineList"/>
+  </entity>
+
+  <!-- Ligne de mouvement de stock -->
+  <entity name="JblStockMoveLine" cacheable="true">
+    <![CDATA[Ligne de mouvement de stock : une pièce détachée consommée]]>
+    <many-to-one name="stockMove" ref="com.axelor.apps.jbl.db.JblStockMove" title="Title.JblStockMoveLine.StockMove"/>
+    <many-to-one name="product" ref="com.axelor.apps.base.db.Product" title="Title.JblStockMoveLine.Product" required="true"/>
+    <string name="description" title="Title.JblStockMoveLine.Description"/>
+    <decimal name="quantity" title="Title.JblStockMoveLine.Quantity" precision="19" scale="3" required="true" default="1"/>
   </entity>
 
 </domain-models>

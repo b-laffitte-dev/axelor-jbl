@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<object-views xmlns="http://axelor.com/xml/ns/object-views"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://axelor.com/xml/ns/object-views https://axelor.com/xml/ns/object-views/object-views_8.2.xsd">
+
+  <grid name="jbl-stock-level-grid" title="View.JblStockLevel.Grid.Title" model="com.axelor.apps.jbl.db.JblStockLevel"
+        orderBy="product.name">
+    <field name="product"/>
+    <field name="company"/>
+    <field name="quantity"/>
+  </grid>
+
+  <form name="jbl-stock-level-form" title="View.JblStockLevel.Form.Title" model="com.axelor.apps.jbl.db.JblStockLevel" width="large">
+    <panel title="Panel.JblStockLevel.Main">
+      <field name="product" colSpan="6" domain="self.productTypeSelect = 'storable'" canNew="true" canEdit="true"/>
+      <field name="company" colSpan="6"/>
+      <field name="quantity" colSpan="4"/>
+    </panel>
+  </form>
+
+</object-views>

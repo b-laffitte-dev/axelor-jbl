@@ -4,8 +4,6 @@
   xsi:schemaLocation="http://axelor.com/xml/ns/object-views https://axelor.com/xml/ns/object-views/object-views_8.2.xsd">
 
   <!-- Nomenclature : jbl.<entité>.<champ>.select -->
-  <!-- V1 : seuls les statuts/types propres à l'atelier restent en custom ; devis, factures,
-       mouvements de stock et équipements utilisent les sélections natives des modules AOS. -->
 
   <selection name="jbl.repair.order.status.select">
     <option value="0">Selection.JblRepairOrder.Status.0</option>
@@ -19,6 +17,29 @@
     <option value="0">Selection.JblRepairLine.Type.0</option>
     <option value="1">Selection.JblRepairLine.Type.1</option>
     <option value="2">Selection.JblRepairLine.Type.2</option>
+  </selection>
+
+  <selection name="jbl.quotation.status.select">
+    <option value="0">Selection.JblQuotation.Status.0</option>
+    <option value="1">Selection.JblQuotation.Status.1</option>
+    <option value="2">Selection.JblQuotation.Status.2</option>
+    <option value="3">Selection.JblQuotation.Status.3</option>
+  </selection>
+
+  <selection name="jbl.invoice.status.select">
+    <option value="0">Selection.JblInvoice.Status.0</option>
+    <option value="1">Selection.JblInvoice.Status.1</option>
+    <option value="2">Selection.JblInvoice.Status.2</option>
+  </selection>
+
+  <selection name="jbl.stock.move.status.select">
+    <option value="0">Selection.JblStockMove.Status.0</option>
+    <option value="1">Selection.JblStockMove.Status.1</option>
+  </selection>
+
+  <selection name="jbl.stock.move.type.select">
+    <option value="0">Selection.JblStockMove.Type.0</option>
+    <option value="1">Selection.JblStockMove.Type.1</option>
   </selection>
 
 </object-views>
